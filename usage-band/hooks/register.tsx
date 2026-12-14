@@ -26,11 +26,27 @@ function color(percent: number): 'success' | 'warning' | 'error' {
   return 'success'
 }
 
+// True once the limit's reset time has passed: the reading still holds the
+// old percent until the next response reports the new window.
+function isReset(resetsAt: string | undefined, now: number): boolean {
+  if (!resetsAt) return false
+  const at = Date.parse(resetsAt)
+  return !Number.isNaN(at) && at <= now
+}
+
+function percentShown(l: Limit, now: number): number {
+  return isReset(l.resetsAt, now) ? 0 : l.percentUsed
+}
+
 function untilReset(resetsAt: string | undefined, now: number): string {
   if (!resetsAt) return ''
   const at = Date.parse(resetsAt)
-  if (Number.isNaN(at)) return ''
-  const minutes = Math.max(0, Math.round((at - now) / 60_000))
+  if (Number.isNaN(at) || at <= now) return ''
+  const ms = at - now
+  if (ms < 60_000) return '1분 미만 후 초기화'
+  // Round up so the countdown never shows less time than is left (1분 30초
+  // reads "2분", never an early "1분" or "0분").
+  const minutes = Math.ceil(ms / 60_000)
   const days = Math.floor(minutes / 1440)
   const hours = Math.floor((minutes % 1440) / 60)
   const mins = minutes % 60
@@ -162,16 +178,20 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
-        {shown.map(l => (
-          <Box key={l.kind} flexDirection="row" gap={1}>
-            <Text bold>{LABELS[l.kind]}</Text>
-            <Text color={color(l.percentUsed)} dimColor={stale}>
-              {bar(l.percentUsed)}
-            </Text>
-            <Text dimColor={stale}>{`${Math.round(l.percentUsed)}%`}</Text>
-            <Text dimColor>{untilReset(l.resetsAt, now)}</Text>
-          </Box>
-        ))}
+        {shown.map(l => {
+          const percent = percentShown(l, now)
+          const reset = untilReset(l.resetsAt, now)
+          return (
+            <Box key={l.kind} flexDirection="row" gap={1}>
+              <Text bold>{LABELS[l.kind]}</Text>
+              <Text color={color(percent)} dimColor={stale}>
+                {bar(percent)}
+              </Text>
+              <Text dimColor={stale}>{`${Math.round(percent)}%`}</Text>
+              {reset ? <Text dimColor>{reset}</Text> : null}
+            </Box>
+          )
+        })}
         {stale && <Text dimColor>{`(${age(r.at, now)})`}</Text>}
       </Box>
     )
