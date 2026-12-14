@@ -84,3 +84,42 @@ test('공유 파일이 더 최신이면 덮어쓰지 않는다', async ($, on) =
 
   expect(files.get(FILE)).toBe(newer)
 })
+
+test('5분이 지난 값은 흐리게 하고 경과 시간을 붙인다', async ($, on) => {
+  const files = new Map([[FILE, JSON.stringify({ limits: [{ kind: 'five_hour', percentUsed: 40 }], at: 1_000 })]])
+  engine(on, files, [], 1_000 + 12 * 60_000)
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const percent = await ui.find({ type: 'Text', text: /%$/ })
+  expect(percent?.props.dimColor).toBe(true)
+  expect(await ui.find({ type: 'Text', text: '(12분 전 기준)' })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('최근 값은 흐리게 하지 않고 경과 시간도 붙이지 않는다', async ($, on) => {
+  const files = new Map([[FILE, JSON.stringify({ limits: [{ kind: 'five_hour', percentUsed: 40 }], at: 1_000 })]])
+  engine(on, files, [], 1_000 + 60_000)
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const percent = await ui.find({ type: 'Text', text: /%$/ })
+  expect(percent?.props.dimColor).toBe(false)
+  expect(await ui.find({ type: 'Text', text: /전 기준\)$/ })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('시각을 모르는 시작 값(at: 0)은 이전 기록으로 흐리게 표시한다', async ($, on) => {
+  engine(on, new Map(), [{ kind: 'five_hour', percentUsed: 20 }], 10_000)
+
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  const percent = await ui.find({ type: 'Text', text: /%$/ })
+  expect(percent?.text).toBe('20%')
+  expect(percent?.props.dimColor).toBe(true)
+  expect(await ui.find({ type: 'Text', text: '(이전 기록)' })).toBeTruthy()
+  await ui.unmount()
+})

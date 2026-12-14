@@ -12,6 +12,8 @@ const LABELS: Record<string, string> = {
 
 const BAR = 12
 const POLL_MS = 30_000
+// Older than this, a reading is shown dimmed with its age.
+const STALE_MS = 5 * 60_000
 
 function bar(percent: number): string {
   const filled = Math.max(0, Math.min(BAR, Math.round((percent / 100) * BAR)))
@@ -34,6 +36,21 @@ function untilReset(resetsAt: string | undefined, now: number): string {
   const mins = minutes % 60
   const text = days > 0 ? `${days}일 ${hours}시간` : hours > 0 ? `${hours}시간 ${mins}분` : `${mins}분`
   return `${text} 후 초기화`
+}
+
+// `at` is 0 when the reading came from session.usage at start: its time is
+// unknown, so treat it as stale.
+function isStale(at: number, now: number): boolean {
+  return at <= 0 || now - at >= STALE_MS
+}
+
+function age(at: number, now: number): string {
+  if (at <= 0) return '이전 기록'
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000))
+  if (minutes < 60) return `${minutes}분 전 기준`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}시간 전 기준`
+  return `${Math.floor(hours / 24)}일 전 기준`
 }
 
 function copy(limits: readonly Limit[]): Limit[] {
@@ -132,7 +149,7 @@ export const register: Register = on => {
     const r = await read($, reading)
     const shown = (r?.limits ?? []).filter(l => l.kind in LABELS)
 
-    if (shown.length === 0) {
+    if (!r || shown.length === 0) {
       return (
         <Box>
           <Text dimColor>사용량: 첫 응답 후 표시됩니다</Text>
@@ -141,17 +158,21 @@ export const register: Register = on => {
     }
 
     const now = await $.clock.now()
+    const stale = isStale(r.at, now)
 
     return (
       <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
         {shown.map(l => (
           <Box key={l.kind} flexDirection="row" gap={1}>
             <Text bold>{LABELS[l.kind]}</Text>
-            <Text color={color(l.percentUsed)}>{bar(l.percentUsed)}</Text>
-            <Text>{`${Math.round(l.percentUsed)}%`}</Text>
+            <Text color={color(l.percentUsed)} dimColor={stale}>
+              {bar(l.percentUsed)}
+            </Text>
+            <Text dimColor={stale}>{`${Math.round(l.percentUsed)}%`}</Text>
             <Text dimColor>{untilReset(l.resetsAt, now)}</Text>
           </Box>
         ))}
+        {stale && <Text dimColor>{`(${age(r.at, now)})`}</Text>}
       </Box>
     )
   })
