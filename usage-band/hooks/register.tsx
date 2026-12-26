@@ -10,15 +10,9 @@ const LABELS: Record<string, string> = {
   seven_day: '주간',
 }
 
-const BAR = 12
 const POLL_MS = 30_000
 // Older than this, a reading is shown dimmed with its age.
 const STALE_MS = 5 * 60_000
-
-function bar(percent: number): string {
-  const filled = Math.max(0, Math.min(BAR, Math.round((percent / 100) * BAR)))
-  return '█'.repeat(filled) + '░'.repeat(BAR - filled)
-}
 
 function color(percent: number): 'success' | 'warning' | 'error' {
   if (percent >= 90) return 'error'
@@ -185,9 +179,8 @@ export const register: Register = on => {
             <Box key={l.kind} flexDirection="row" gap={1}>
               <Text bold>{LABELS[l.kind]}</Text>
               <Text color={color(percent)} dimColor={stale}>
-                {bar(percent)}
+                {`${Math.round(percent)}%`}
               </Text>
-              <Text dimColor={stale}>{`${Math.round(percent)}%`}</Text>
               {reset ? <Text dimColor>{reset}</Text> : null}
             </Box>
           )
